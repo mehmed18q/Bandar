@@ -20,7 +20,7 @@ from bandar import logs as app_logs
 from bandar.core.config import kubeconfig_path
 
 log = logging.getLogger(__name__)
-STATE_PUSH_MS = 30
+STATE_PUSH_MS = 100  # at most ten full state pushes (and interface renders) a second
 
 
 class Bridge(QObject):
@@ -78,7 +78,7 @@ class Bridge(QObject):
         self._state_timer.setSingleShot(True)
         self._state_timer.setInterval(STATE_PUSH_MS)
         self._state_timer.timeout.connect(self._push_state)
-        application.stateChanged.connect(self._state_timer.start)
+        application.stateChanged.connect(self._schedule_state)
         application.logLine.connect(lambda sid, entry: self._emit("log", id=sid, entry=entry))
         application.notice.connect(lambda notice: self._emit("notice", notice=notice))
 
@@ -178,6 +178,11 @@ class Bridge(QObject):
     def focus_service(self, sid):
         """Ask the interface to show one service's details (e.g. from a notification)."""
         self._emit("focus", id=sid)
+
+    def _schedule_state(self):
+        """Throttle, not debounce: a stream of changes still reaches the interface."""
+        if not self._state_timer.isActive():
+            self._state_timer.start()
 
     def _push_state(self):
         self._emit("state", state=self.app.snapshot())

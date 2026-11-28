@@ -40,6 +40,21 @@ class ForwardTests(unittest.TestCase):
         self.assertIsNotNone(forward.snapshot()["healthySince"])
         self.assertTrue(any(e["level"] == "cmd" for e in forward.logs))
 
+    def test_a_burst_of_client_connections_is_announced_in_batches(self):
+        forward = self.make(target="ok-db", localPort=25612)
+        forward.start()
+        self.assertTrue(wait_until(lambda: forward.state == State.HEALTHY))
+        changes = []
+        forward.changed.connect(changes.append)
+        for _ in range(10):
+            with socket.create_connection(("127.0.0.1", 25612), timeout=2):
+                pass
+        self.assertTrue(wait_until(lambda: forward.connections == 10))
+        self.assertEqual(len(changes), 1, "the first connection at once, not one change each")
+        self.assertTrue(wait_until(lambda: len(changes) == 2, 4), "then the final count")
+        wait_until(lambda: False, 2.5)
+        self.assertEqual(len(changes), 2, "a quiet forward announces nothing more")
+
     def test_authorization_error_is_not_retried(self):
         forward = self.make(target="auth-db", localPort=25602)
         forward.start()

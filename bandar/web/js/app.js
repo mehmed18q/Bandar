@@ -623,6 +623,7 @@
     Store.replace(snapshot);
     Store.subscribe(rememberView);
     setInterval(() => {
+      if (document.hidden) return;
       list.tick();
       drawer.tick();
     }, 1000);

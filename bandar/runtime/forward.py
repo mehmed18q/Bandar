@@ -45,6 +45,9 @@ COMMAND_FIELDS = (
 STABLE_AFTER = 60.0  # seconds a tunnel must stay healthy before backoff resets
 TERMINATE_GRACE_MS = 3000
 LOG_LIMIT = 500
+# A busy client can open many connections a second; their count is announced at
+# most this often, so it does not redraw the interface for every connection.
+ACTIVITY_NOTICE_MS = 2000
 
 
 class State(StrEnum):
@@ -133,6 +136,8 @@ class Forward(QObject):
         self._stderr = deque(maxlen=30)
         self._buffers = {}
         self._probe_mark = 0.0
+        self._activity_pending = False
+        self._activity_timer = self._timer(self._activity_due)
         self._retry_timer = self._timer(self._retry_due)
         self._ready_timer = self._timer(self._ready_timeout)
         self._kill_timer = self._timer(self._kill_now)
@@ -357,7 +362,7 @@ class Forward(QObject):
             if now - self._probe_mark > 2:
                 self.connections += 1
                 self.last_activity = now
-                self.changed.emit(self.id)
+                self._announce_activity()
             return
         self._log("info", line)
         if line.startswith("Forwarding from") and self.state == State.STARTING:
@@ -373,6 +378,20 @@ class Forward(QObject):
             interval = self._settings()["healthCheckInterval"]
             if interval:
                 self._probe_timer.start(interval * 1000)
+
+    def _announce_activity(self):
+        """The first connection after a quiet spell at once, later ones batched."""
+        if self._activity_timer.isActive():
+            self._activity_pending = True
+            return
+        self.changed.emit(self.id)
+        self._activity_timer.start(ACTIVITY_NOTICE_MS)
+
+    def _activity_due(self):
+        if self._activity_pending:
+            self._activity_pending = False
+            self.changed.emit(self.id)
+            self._activity_timer.start(ACTIVITY_NOTICE_MS)
 
     def _on_stderr(self, line):
         self._stderr.append(line)

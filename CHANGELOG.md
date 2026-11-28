@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: after a while in the background the window could open blank and gray until Bandar was
+  restarted. Every state change redrew the whole interface, even while hidden, and a hidden page
+  kept the discarded markup until its web process ran out of memory and died. The interface now
+  stops drawing while hidden and catches up when shown. Busy forwards report their connection count
+  at most every two seconds, and new log lines are appended instead of redrawing the log. If the
+  web process dies anyway, the interface reloads by itself.
+
 ## 1.3.0 — 2026-11-25
 
 - Icons redesigned: logos sit centered on a tile in their brand color (dark glyphs on light brands),

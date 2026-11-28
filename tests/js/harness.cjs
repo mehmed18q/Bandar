@@ -9,11 +9,19 @@ const MODULES = ['fa.js', 'ar.js', 'i18n.js', 'util.js', 'messages.js', 'store.j
 
 function load() {
   const element = () => ({ setAttribute() {}, querySelectorAll: () => [], dataset: {} });
+  const handlers = {};
   const document = {
     documentElement: { lang: 'en', dir: 'ltr' },
+    hidden: false,
     querySelector: () => null,
     querySelectorAll: () => [],
     createElement: element,
+    addEventListener: (type, fn) => (handlers[type] ||= []).push(fn),
+    /** Test helper: show or hide the window the way Qt does. */
+    setHidden(hidden) {
+      document.hidden = hidden;
+      for (const fn of handlers.visibilitychange || []) fn();
+    },
   };
   const sandbox = { console, Intl, Date, Math, JSON, Set, Map, RegExp, queueMicrotask, setTimeout, document };
   sandbox.window = sandbox;

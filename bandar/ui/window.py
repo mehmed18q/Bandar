@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from PySide6.QtCore import QSettings, QTimer, QUrl
 from PySide6.QtGui import QIcon
@@ -19,6 +20,8 @@ from bandar.ui.web import LocalOnly, Page, View
 
 log = logging.getLogger(__name__)
 NOTICE_BATCH_MS = 1500  # failures arriving together are announced together
+RELOAD_AFTER_CRASH_MS = 500  # doubled for each further crash within a minute
+RELOAD_AFTER_CRASH_MAX_MS = 30_000
 
 
 class MainWindow(QMainWindow):
@@ -64,10 +67,33 @@ class MainWindow(QMainWindow):
         application.notice.connect(self._notice)
         self.settings_changed(application.settings())
         self.page_ready = False
+        self._crashes = []
         self.page.loadFinished.connect(lambda ok: setattr(self, "page_ready", ok))
-        self.view.load(QUrl.fromLocalFile(str(WEB / "index.html")))
+        self.page.renderProcessTerminated.connect(self._interface_crashed)
+        self._load_interface()
         if not (hidden and self.tray):
             self.show()
+
+    def _load_interface(self):
+        self.view.load(QUrl.fromLocalFile(str(WEB / "index.html")))
+
+    def _interface_crashed(self, status, code):
+        """A dead web process leaves a blank gray window; load the interface again."""
+        if self.quitting:
+            return
+        now = time.monotonic()
+        self._crashes = [at for at in self._crashes if now - at < 60] + [now]
+        delay = min(
+            RELOAD_AFTER_CRASH_MS * 2 ** (len(self._crashes) - 1), RELOAD_AFTER_CRASH_MAX_MS
+        )
+        log.error(
+            "The interface process ended (%s, code %s); reloading it in %.1fs",
+            status.name,
+            code,
+            delay / 1000,
+        )
+        self.page_ready = False
+        QTimer.singleShot(delay, self._load_interface)
 
     # ------------------------------------------------------------ called by the bridge
 

@@ -37,11 +37,14 @@
       return h`<div class="log-line ${entry.level}"><time>${I18n.clock(entry.t)}</time><span>${entry.text}</span></div>`;
     }
 
+    const shownLine = (entry) => !errorsOnly || entry.level === 'error' || entry.level === 'warn';
+    const atBottom = (box) => box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+
     function renderLogs() {
       const box = drawer.querySelector('.logs');
       if (!box) return;
-      const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
-      const shown = errorsOnly ? logs.filter((e) => e.level === 'error' || e.level === 'warn') : logs;
+      const stick = atBottom(box);
+      const shown = logs.filter(shownLine);
       box.innerHTML = shown.length ? h`${shown.map(logLine)}` : h`<div class="logs-empty">${t('No output yet. Start the service to see kubectl output here.')}</div>`;
       if (stick) box.scrollTop = box.scrollHeight;
     }
@@ -130,11 +133,19 @@
       drawer.querySelectorAll('[data-ago]').forEach((e) => (e.textContent = I18n.ago(Number(e.dataset.ago))));
     }
 
+    /** Add one line without redrawing the others; a noisy forward logs many per second. */
     function appendLog(id, entry) {
       if (id !== current) return;
       logs.push(entry);
       if (logs.length > LOG_LIMIT) logs.splice(0, logs.length - LOG_LIMIT);
-      renderLogs();
+      if (document.hidden) return Store.refresh();
+      const box = drawer.querySelector('.logs');
+      if (!box || !shownLine(entry)) return;
+      if (!box.querySelector('.log-line')) return renderLogs();
+      const stick = atBottom(box);
+      box.insertAdjacentHTML('beforeend', String(logLine(entry)));
+      while (box.childElementCount > LOG_LIMIT) box.firstElementChild.remove();
+      if (stick) box.scrollTop = box.scrollHeight;
     }
 
     drawer.addEventListener('click', async (event) => {

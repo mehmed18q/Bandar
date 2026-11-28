@@ -5,6 +5,7 @@
 
 import json
 import os
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -91,13 +92,22 @@ def main():
                 lambda r: print("DOM", r),
             ),
         ),
-        (500, lambda: window.request_quit()),
+        # A crashed web process must not leave a blank window behind.
+        (300, lambda: os.kill(window.page.renderProcessPid(), signal.SIGKILL)),
+        (4000, lambda: window.grab().save(str(out / "after-crash.png"))),
+        (300, lambda: window.request_quit()),
     ]
+    recovered = []
+    window.page.renderProcessTerminated.connect(lambda *_: recovered.append("crashed"))
+    window.page.loadFinished.connect(lambda ok: recovered and recovered.append(f"reloaded:{ok}"))
     delay = 0
     for wait, step in steps:
         delay += wait
         QTimer.singleShot(delay, step)
     qt.exec()
+    print("RECOVERY", recovered)
+    if recovered != ["crashed", "reloaded:True"]:
+        errors.append("the interface did not come back after its process was killed")
     states = {s["name"]: app.manager.get(s["id"]).state for s in app.config["services"]}
     print("STATES", json.dumps({k: str(v) for k, v in states.items()}))
     print("JS ERRORS", errors or "none")

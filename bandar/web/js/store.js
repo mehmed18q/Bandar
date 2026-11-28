@@ -1,10 +1,15 @@
 /* The interface state and its observers. Server data (config, runtime, meta) is
  * replaced wholesale on every push; ui holds view-only choices. Notifications
- * are batched per task so a burst of changes renders once. */
+ * are batched per task so a burst of changes renders once.
+ *
+ * While the window is hidden nothing is rendered: a hidden page draws no frames,
+ * so markup replaced in the background piles up until the web process runs out of
+ * memory. The state is still kept current and rendered once the window is shown. */
 (() => {
   'use strict';
   const listeners = new Set();
   let queued = false;
+  let stale = false;
 
   const state = {
     info: {},
@@ -26,6 +31,10 @@
   };
 
   function notify() {
+    if (document.hidden) {
+      stale = true;
+      return;
+    }
     if (queued) return;
     queued = true;
     queueMicrotask(() => {
@@ -33,6 +42,12 @@
       for (const listener of listeners) listener(state);
     });
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !stale) return;
+    stale = false;
+    notify();
+  });
 
   window.Store = {
     state,
@@ -54,6 +69,7 @@
       Object.assign(state.ui, patch);
       notify();
     },
+    /** Render again now, or as soon as the window is shown. */
     refresh: notify,
     service: (id) => state.config.services.find((s) => s.id === id),
     group: (id) => state.config.groups.find((g) => g.id === id),

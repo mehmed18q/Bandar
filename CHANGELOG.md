@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 — 2026-11-28
 
 - Fixed: after a while in the background the window could open blank and gray until Bandar was
   restarted. Every state change redrew the whole interface, even while hidden, and a hidden page
